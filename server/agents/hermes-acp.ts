@@ -195,6 +195,21 @@ export function imageBlocks(images: string[] | undefined): any[] {
   return out;
 }
 
+/** Why a turn with read-only folders (the helper with Allow edits) can't run without ACP. */
+function readOnlyNeedsAcp(acpError?: string): string {
+  // The raw ACP error goes to the activity log, not in here: words in it ("429", "quota", "login") would
+  // make the app read this as a usage limit or a sign-in problem and give the wrong advice.
+  const why = acpError ? "`hermes acp` didn't start (run `hermes acp --check` in a terminal to see why)" : 'this agent is set to "transport": "chat"';
+  return `Allow edits for a Hermes helper needs Hermes over ACP, which keeps the project read-only, but ${why}. Turn Allow edits off, or use another program for the helper.`;
+}
+
+/** A turn that fails at once with `message`, without starting anything. */
+function refusedTurn(message: string): Turn {
+  const done = Promise.reject(new Error(message));
+  done.catch(() => {}); // the caller reads it through `done`; this only stops an "unhandled" warning first
+  return { done, kill: () => {} };
+}
+
 export class HermesAdapter implements AgentAdapter {
   readonly supportsResume = true;
   private chat: HermesChatAdapter;
@@ -214,7 +229,19 @@ export class HermesAdapter implements AgentAdapter {
   }
 
   runTurn(o: TurnOptions): Turn {
-    if (this.cfg.transport === 'chat' || this.acpBroken || o.settings.autonomy === 'read' || o.readDirs?.length) return this.chat.runTurn(o);
+    // Read-only turns use `hermes chat`, the only way to leave Hermes without a shell. Other turns go over
+    // ACP even with read-only folders (the helper with Allow edits): there the app answers every edit and
+    // allows only the agent's own folders, so the read-only ones stay unchanged by its file tools.
+    if (o.settings.autonomy === 'read') return this.chat.runTurn(o);
+    if (this.cfg.transport === 'chat' || this.acpBroken) {
+      // `hermes chat` can't keep read-only folders read-only (its file tool writes anywhere): refuse
+      // rather than let the helper with Allow edits change the project.
+      if (o.readDirs?.length) {
+        if (this.acpBroken) o.onEvent({ kind: 'log', text: `hermes acp failed earlier: ${truncate(this.acpBroken, 300)}` });
+        return refusedTurn(readOnlyNeedsAcp(this.acpBroken));
+      }
+      return this.chat.runTurn(o);
+    }
     return this.runAcp(o);
   }
 
@@ -296,7 +323,11 @@ export class HermesAdapter implements AgentAdapter {
     const run = async (): Promise<TurnResult> => {
       if (killed) throw new Error('killed');
       clearTimeout(this.idleTimer);
+      const prevConn = this.conn;
       const c = (conn = this.connect(profile, o.cwd));
+      // A new process: say so now, which also has the app save its pid for crash recovery before the
+      // (slow) start-up, instead of at the turn's first event.
+      if (c !== prevConn) o.onEvent({ kind: 'log', text: `starting Hermes (pid ${c.pid ?? '?'})` });
       try {
         await this.ready;
       } catch (e) {
@@ -304,6 +335,10 @@ export class HermesAdapter implements AgentAdapter {
         // Hermes without ACP (older version or missing extras): use `hermes chat` from now on.
         this.acpBroken = (e as Error).message;
         conn.close();
+        if (o.readDirs?.length) {
+          o.onEvent({ kind: 'log', text: `hermes acp didn't start: ${truncate(this.acpBroken, 300)}` });
+          throw new Error(readOnlyNeedsAcp(this.acpBroken));
+        }
         o.onEvent({ kind: 'log', text: `Hermes ACP unavailable, using hermes chat: ${truncate(this.acpBroken, 200)}` });
         fallback = this.chat.runTurn(o);
         return fallback.done;
@@ -439,7 +474,12 @@ export class HermesAdapter implements AgentAdapter {
     if (model && st.model !== model) {
       await conn.request('session/set_model', { sessionId: turn.sessionId, modelId: model });
       st.model = model;
-    } else if (!model) st.model = '';
+    } else if (!model && st.model) {
+      // Back to "default" but the profile's config names no model to switch to: only a new conversation
+      // starts on Hermes's own default. Failing the turn has the app start one, with the recent chat.
+      // (No model id in the message: an id with a word like "quota" would read as a usage limit, with no retry.)
+      throw new Error("Hermes has no default model in this profile's config to switch back to; starting a new conversation for its own default");
+    } else if (!model && st.model === '') st.model = '';
     // Likewise for effort: the profile's default (Hermes's own is medium) unless the session is known to
     // still have it; a resumed session may carry an effort set before the restart.
     const effort = s.effort || (st.effort === '' ? '' : (modelCatalog('hermes', undefined, profile)?.cliDefaultEffort || 'medium'));

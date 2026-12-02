@@ -363,6 +363,53 @@ test('".." after a link is applied where the link leads, not to the text', async
   }
 });
 
+test("read-only folders at Edits (the helper): over ACP, and edits there are refused", async () => {
+  clearLog();
+  const project = join(scratch, 'helper-project');
+  mkdirSync(project, { recursive: true });
+  const a = await adapter();
+  try {
+    const t = opts(`EDIT ${join(project, 'x.txt')}`);
+    t.o.readDirs = [project];
+    t.o.extraDirs = [];
+    assert.equal((await a.runTurn(t.o).done).text, 'was refused');
+    assert.ok(sent().some((m) => m.method === 'session/prompt'), 'went over ACP, not hermes chat');
+    assert.ok(t.events.some((e) => e.kind === 'log' && e.text.includes('refused edit outside')));
+    assert.ok(t.events.some((e) => e.kind === 'log' && e.text.startsWith('starting Hermes')), 'a new Hermes is announced (its pid saved)');
+  } finally {
+    a.dispose();
+  }
+});
+
+test('without ACP, read-only folders at Edits are refused, not run on hermes chat', async () => {
+  clearLog();
+  const { HermesAdapter } = await import('../server/agents/hermes-acp.js');
+  const a = new HermesAdapter({ id: 'h', name: 'Hermes', adapter: 'hermes', command, transport: 'chat' });
+  const t = opts('hi');
+  t.o.readDirs = [join(scratch, 'helper-project')];
+  await assert.rejects(a.runTurn(t.o).done, /Allow edits for a Hermes helper needs Hermes over ACP/);
+  assert.equal(sent().length, 0, 'nothing was started');
+});
+
+test('back to "default" with no model in the profile config: a new conversation, not the old model', async () => {
+  const empty = join(scratch, 'hermes-empty');
+  mkdirSync(empty, { recursive: true });
+  writeFileSync(join(empty, 'config.yaml'), 'agent:\n  max_turns: 10\n');
+  const before = process.env.HERMES_HOME;
+  process.env.HERMES_HOME = empty;
+  const a = await adapter();
+  try {
+    const first = await a.runTurn(opts('hi', { model: 'local/quota-test' }).o).done;
+    const err = await a.runTurn(opts('hi', {}, first.sessionId).o).done.then(() => undefined, (e: Error) => e);
+    assert.match(String(err?.message), /no default model in this profile's config/);
+    const { classifyFailure } = await import('../server/failures.js');
+    assert.equal(classifyFailure(err!.message), 'unknown', 'read as a lost session, so the app retries with a new one');
+  } finally {
+    process.env.HERMES_HOME = before;
+    a.dispose();
+  }
+});
+
 test('read-only turns and "transport": "chat" use hermes chat', async () => {
   clearLog();
   const { HermesAdapter } = await import('../server/agents/hermes-acp.js');
