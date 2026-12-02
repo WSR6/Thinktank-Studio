@@ -8,7 +8,7 @@ import { isRecord, loadJsonFile, mayWrite } from './safe-json.js';
 const CONFIG_PATH = process.env.TTS_AGENTS_CONFIG || fileURLToPath(new URL('../agents.config.json', import.meta.url));
 
 /** Programs the app can drive. 'mock' is for tests only and isn't offered in Setup. */
-export const ADAPTERS = ['claude', 'codex', 'grok', 'hermes', 'generic', 'mock'] as const;
+export const ADAPTERS = ['claude', 'codex', 'grok', 'hermes', 'opencode', 'generic', 'mock'] as const;
 
 function readFile(): any {
   return existsSync(CONFIG_PATH) ? JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) : {};
@@ -24,7 +24,7 @@ export function loadHelperConfig(): AgentConfig {
     console.error(`agents.config.json: ${(e as Error).message}; using the default App helper`);
   }
   const cfg: AgentConfig = { id: 'helper', name: 'App helper', adapter: 'claude', command: 'claude', ...parsed.helper };
-  // For testing another CLI without editing the file: TTS_HELPER_ADAPTER=codex|grok (command = adapter), TTS_HELPER_MODEL.
+  // For testing another CLI without editing the file: TTS_HELPER_ADAPTER=codex|grok|hermes|opencode (command = adapter), TTS_HELPER_MODEL.
   const env = process.env.TTS_HELPER_ADAPTER;
   if (env) Object.assign(cfg, { adapter: env, command: env, model: undefined });
   if (process.env.TTS_HELPER_MODEL) cfg.model = process.env.TTS_HELPER_MODEL;

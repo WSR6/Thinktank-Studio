@@ -1587,6 +1587,7 @@ const ADAPTER_LABELS = {
   codex: 'Codex CLI (also local models)',
   grok: 'Grok CLI',
   hermes: 'Hermes Agent',
+  opencode: 'OpenCode (also local models)',
   generic: 'Other CLI (generic)',
   mock: 'Mock (testing)',
 };
@@ -1595,7 +1596,8 @@ const ADAPTER_HINTS = {
   codex: 'Runs `codex`. For a model on your own computer or another one on your network (LM Studio, Ollama, llama.cpp), fill in Model server and the model name.',
   grok: 'Runs `grok`. Sign in once with `grok` in a terminal.',
   hermes: 'Runs `hermes`. Models come from your Hermes config; sign in with `hermes model`.',
-  generic: 'Any CLI that takes a prompt and prints a reply, e.g. aider or opencode. The prompt goes on stdin; put {promptFile} in Extra options if it reads a file instead (aider: --yes-always --message-file {promptFile}).',
+  opencode: 'Runs `opencode`. Models come from your OpenCode config (`opencode models`), including providers you added such as a model server on your network; sign in to hosted ones with `opencode auth login`.',
+  generic: 'Any CLI that takes a prompt and prints a reply, e.g. aider.The prompt goes on stdin; put {promptFile} in Extra options if it reads a file instead (aider: --yes-always --message-file {promptFile}).',
   mock: 'Fake agent for testing the app.',
 };
 /** Placeholder for Extra options: an example that fits the program (nothing where options are rarely needed). */

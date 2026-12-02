@@ -1,11 +1,16 @@
-// A fake `hermes acp` for tests: speaks just enough ACP. Every message it receives is appended to
-// the file named by FAKE_ACP_LOG (one JSON line each), so tests can check what the app sent.
+// A fake ACP agent (`hermes acp`, `opencode acp`) for tests: speaks just enough ACP. Every message it
+// receives is appended to the file named by FAKE_ACP_LOG (one JSON line each), so tests can check
+// what the app sent; the first line records how it was started (OpenCode's settings from the env).
 // Prompts: "EDIT <path>" asks permission to write <path>; "SLOW" waits for session/cancel.
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const log = process.env.FAKE_ACP_LOG;
 if (!process.argv.includes('acp')) process.exit(3); // `hermes chat` isn't faked
+if (log) {
+  const e = process.env;
+  appendFileSync(log, JSON.stringify({ pid: process.pid, started: true, config: e.OPENCODE_CONFIG_CONTENT, noProjectConfig: e.OPENCODE_DISABLE_PROJECT_CONFIG }) + '\n');
+}
 const known = new Set((process.env.FAKE_ACP_SESSIONS ?? '').split(',').filter(Boolean));
 let n = 0;
 let nextReq = 1000;
@@ -74,6 +79,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'session/resume':
       return known.has(params.sessionId) ? send({ id, result: {} }) : send({ id, error: { code: -32002, message: 'Session not found' } });
     case 'session/set_config_option':
+      // FAKE_ACP_MODE_STUCK: the mode option won't change from "plan" (an OpenCode that refuses the switch).
+      if (process.env.FAKE_ACP_MODE_STUCK && params.configId === 'mode') return send({ id, result: { configOptions: [{ id: 'mode', currentValue: 'plan' }] } });
       return send({ id, result: { configOptions: [] } });
     case 'session/set_model':
       return send({ id, result: {} });

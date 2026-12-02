@@ -3,7 +3,7 @@ export type Phase = 'plan' | 'build' | 'review';
 export type AgentStatus = 'idle' | 'working' | 'error';
 /** How much an agent may do without asking. Mapped to each CLI's own permission flags. */
 export type Autonomy = 'read' | 'edits' | 'auto' | 'full';
-export type AdapterKind = 'claude' | 'codex' | 'grok' | 'hermes' | 'generic' | 'mock';
+export type AdapterKind = 'claude' | 'codex' | 'grok' | 'hermes' | 'opencode' | 'generic' | 'mock';
 
 export interface AgentSettings {
   /** Empty = the CLI's own default. */

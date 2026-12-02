@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import type { TurnUsage } from '../types.js';
 
 /** Programs a saved agent pid may belong to; anything else means the pid was reused, so it's left alone. */
-const AGENT_PROGRAMS = /^(?:cmd|claude|codex|grok|hermes|node)(?:\.exe)?$/i;
+const AGENT_PROGRAMS = /^(?:cmd|claude|codex|grok|hermes|opencode|node)(?:\.exe)?$/i;
 
 /** End a CLI left running by a crash (and its children), if that pid is still one of ours. Never throws. */
 export async function endLeftoverProcess(pid: number | undefined): Promise<void> {

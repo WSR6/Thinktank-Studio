@@ -43,6 +43,7 @@ test('ActivityLog: lines go to team/activity/<id>.jsonl and load back', async ()
     again.load(dir, ['a']);
     assert.deepEqual(again.history(['a']).a.map((l) => l.text), ['saved']);
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    // A background append can still be finishing on a slow Windows runner (ENOTEMPTY): give it time.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
   }
 });

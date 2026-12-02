@@ -46,7 +46,7 @@ export function failureHint(kind: FailureKind, name: string, command: string, mo
         ? `${server} ran out of memory. In the server's app (LM Studio, Ollama…) load a smaller model, give it a shorter context, or let it run 1 request at a time, then send the message again.`
         : `${server} ran out of memory. Close other heavy programs, then send the message again.`;
     case 'auth':
-      return `${name} isn't signed in (or its login expired). In a terminal run \`${command === 'hermes' ? 'hermes model' : `${command} login`}\` (or open \`${command}\` once), then try again.`;
+      return `${name} isn't signed in (or its login expired). In a terminal run \`${command === 'hermes' ? 'hermes model' : command === 'opencode' ? 'opencode auth login' : `${command} login`}\` (or open \`${command}\` once), then try again.`;
     case 'model':
       return `${name} doesn't recognize the chosen model. Pick another in its Model box, or clear it to use the default.`;
     case 'missing_cli':

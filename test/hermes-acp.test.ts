@@ -55,6 +55,7 @@ const sent = () =>
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l))
+        .filter((m) => !m.started) // the fake's own "how I was started" line
     : [];
 const clearLog = () => rmSync(logFile, { force: true });
 

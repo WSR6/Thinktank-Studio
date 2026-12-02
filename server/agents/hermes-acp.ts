@@ -180,7 +180,8 @@ export function settleReply(before: string, last: string): string {
   return before + last;
 }
 
-function imageBlocks(images: string[] | undefined): any[] {
+/** Attached images as ACP image blocks (types ACP agents accept, up to 8 MB each). */
+export function imageBlocks(images: string[] | undefined): any[] {
   const out: any[] = [];
   for (const file of images ?? []) {
     const mimeType = IMAGE_TYPES[extname(file).toLowerCase()];

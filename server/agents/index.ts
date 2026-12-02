@@ -5,6 +5,7 @@ import { GenericAdapter } from './generic.js';
 import { GrokAdapter } from './grok.js';
 import { HermesAdapter } from './hermes-acp.js';
 import { MockAdapter } from './mock.js';
+import { OpenCodeAdapter } from './opencode.js';
 
 export function createAdapter(cfg: AgentConfig, mock: boolean): AgentAdapter {
   if (mock) return new MockAdapter(cfg);
@@ -13,6 +14,7 @@ export function createAdapter(cfg: AgentConfig, mock: boolean): AgentAdapter {
     case 'codex': return new CodexAdapter(cfg);
     case 'grok': return new GrokAdapter(cfg);
     case 'hermes': return new HermesAdapter(cfg);
+    case 'opencode': return new OpenCodeAdapter(cfg);
     case 'generic': return new GenericAdapter(cfg);
     case 'mock': return new MockAdapter(cfg);
   }

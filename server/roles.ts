@@ -33,7 +33,7 @@ export interface Preset {
   roles: Record<string, RoleAssignment>;
   leader?: string;
   review?: ReviewMode;
-  /** Optional model per agent, e.g. { codex: 'gpt-6-astra' }. Agents not listed keep their model. */
+  /** Optional model per agent, e.g. { codex: 'gpt-6.2-astra' }. Agents not listed keep their model. */
   models?: Record<string, string>;
 }
 
@@ -75,7 +75,7 @@ const SEED: Preset[] = [
     leader: 'claude',
     review: 'chain',
     roles: { claude: { role: 'builder' }, grok: { role: 'first_reviewer' }, codex: { role: 'final_reviewer' } },
-    models: { claude: 'claude-opus-5-5', codex: 'gpt-6-astra' },
+    models: { claude: 'claude-opus-5-5', codex: 'gpt-6.2-astra' },
   },
 ];
 

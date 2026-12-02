@@ -62,6 +62,7 @@ import type {
   Autonomy,
   ChatMessage,
   Phase,
+  Turn,
   TurnResult,
   TurnUsage,
 } from './types.js';
@@ -2209,8 +2210,29 @@ export class Orchestrator extends EventEmitter {
     r.killReason = undefined;
     this.setStatus(r, 'working');
     r.turnProfile = r.settings.profile ?? '';
-    const turn = r.adapter.runTurn({ prompt, cwd: job.cwd, extraDirs: job.extraDirs, settings: r.settings, onEvent: (e) => this.emitAgent(id, e) });
+    // The turn, once runTurn has returned: an adapter may send an event while it is still starting.
+    const started: { turn?: Turn } = {};
+    const turn = r.adapter.runTurn({
+      prompt,
+      cwd: job.cwd,
+      extraDirs: job.extraDirs,
+      settings: r.settings,
+      onEvent: (e) => {
+        // A one-off runs in its own throwaway conversation: it must not become the agent's session.
+        if (e.kind === 'session') return;
+        // As in a normal turn: keep the pid saved for crash recovery on the process really running.
+        const t = started.turn;
+        if (t && r.current === t && r.status === 'working' && t.pid !== r.pid) {
+          r.pid = t.pid;
+          this.saveMeta();
+        }
+        this.emitAgent(id, e);
+      },
+    });
+    started.turn = turn;
     r.current = turn;
+    r.pid = turn.pid;
+    this.saveMeta();
     const timer = setTimeout(() => {
       r.killReason = 'timeout';
       turn.kill();
@@ -2299,6 +2321,7 @@ export class Orchestrator extends EventEmitter {
     const c: TurnCtx = { ...ctx.c, watch };
     r.watch = watch;
     r.turnProfile = r.settings.profile ?? '';
+    const startedTurn: { turn?: Turn } = {};
     const turn = r.adapter.runTurn({
       prompt,
       cwd: project.agentDirs[id],
@@ -2308,11 +2331,20 @@ export class Orchestrator extends EventEmitter {
       sessionId: r.adapter.supportsResume ? r.sessionId : undefined,
       onEvent: (event) => {
         if (gen !== this.gen) return;
+        // A program kept running between turns (Hermes, OpenCode) may start a new process once the turn
+        // runs: keep the pid saved for crash recovery current. (Not before runTurn has returned: Codex
+        // can send an event while it is still starting.)
+        const t = startedTurn.turn;
+        if (t && r.current === t && r.status === 'working' && t.pid !== r.pid) {
+          r.pid = t.pid;
+          this.saveMeta();
+        }
         // Plan usage can arrive after the turn ends (Codex reads it from a file); it isn't turn progress.
         if (event.kind !== 'limits' && event.kind !== 'session') this.noteProgress(r, watch, event);
         this.emitAgent(id, event);
       },
     });
+    startedTurn.turn = turn;
     r.current = turn;
     r.pid = turn.pid;
     this.saveMeta();

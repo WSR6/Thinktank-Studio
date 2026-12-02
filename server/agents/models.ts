@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -292,9 +293,103 @@ function serverCatalog(server: string): ModelCatalog {
   return { models: (serverLists.get(url)?.ids ?? []).map((id) => ({ id, efforts: [] })), efforts: [], source: 'cli' };
 }
 
+/** OpenCode's model list (`opencode models`: provider/model ids), refreshed in the background at most every 10 minutes. */
+let openCodeList: { at: number; ids?: string[] } | undefined;
+const OPENCODE_EFFORTS = ['low', 'medium', 'high'];
+
+/** OpenCode's config folder: OPENCODE_CONFIG_DIR, else XDG_CONFIG_HOME/opencode, else ~/.config/opencode (Windows too). */
+function openCodeConfigDir(): string {
+  return process.env.OPENCODE_CONFIG_DIR || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode');
+}
+
+/** JSON with comments and trailing commas (OpenCode's config format) as plain JSON. Strings are kept as they are. */
+export function stripJsonc(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      // Copy the whole string, escapes included.
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else if (ch === ',' && /^[}\]]/.test(nextCode(text, i + 1))) {
+      // A trailing comma (outside any string): dropped.
+    } else out += ch;
+  }
+  return out;
+}
+
+/** The text from `i` on, past whitespace and comments: what JSON sees next. */
+function nextCode(text: string, i: number): string {
+  for (;;) {
+    while (i < text.length && /\s/.test(text[i])) i++;
+    if (text.startsWith('//', i)) {
+      const nl = text.indexOf('\n', i);
+      i = nl < 0 ? text.length : nl;
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else return text.slice(i, i + 1);
+  }
+}
+
+/** The top-level "model" in OpenCode's global config (JSON with comments): its default model. */
+function openCodeDefaultModel(): string | undefined {
+  // OPENCODE_CONFIG names a config file loaded over the global one, so its model wins.
+  const files = [process.env.OPENCODE_CONFIG, ...['opencode.jsonc', 'opencode.json'].map((n) => join(openCodeConfigDir(), n))];
+  for (const file of files) {
+    if (!file) continue;
+    const model = cached(file, (t) => {
+      const m = JSON.parse(stripJsonc(t))?.model;
+      return typeof m === 'string' ? m : '';
+    });
+    if (model) return model;
+  }
+  return undefined;
+}
+
+function opencode(): ModelCatalog {
+  if (!openCodeList || Date.now() - openCodeList.at > 600_000) {
+    openCodeList = { at: Date.now(), ids: openCodeList?.ids };
+    const win = process.platform === 'win32';
+    // OpenCode reads stdin when it's open, so it gets none. On Windows `opencode` is a .cmd shim.
+    const child = execFile(win ? 'opencode models' : 'opencode', win ? [] : ['models'], { shell: win, windowsHide: true }, (err, out) => {
+      clearTimeout(limit);
+      if (err) return; // not installed, failed or timed out: keep the last list (or the default model alone)
+      const ids = String(out)
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^[\w.@-]+\/\S+$/.test(l));
+      if (!ids.length) return;
+      const changed = JSON.stringify(ids) !== JSON.stringify(openCodeList?.ids);
+      openCodeList = { at: Date.now(), ids };
+      if (changed) onServerModels();
+    });
+    child.stdin?.end();
+    // 30 s at most. On Windows the child is cmd.exe, and killing it alone leaves OpenCode running, so the
+    // whole tree is ended while cmd.exe still holds it (taskkill fails only if it already exited).
+    const limit = setTimeout(() => {
+      if (win && child.pid) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {}); // fails only if it already exited
+      else child.kill();
+    }, 30_000);
+    limit.unref?.();
+  }
+  const def = openCodeDefaultModel();
+  const ids = openCodeList.ids ?? (def ? [def] : []);
+  return { models: ids.map((id) => ({ id, efforts: OPENCODE_EFFORTS })), efforts: OPENCODE_EFFORTS, cliDefaultModel: def, source: 'cli' };
+}
+
 /** The pickers' choices: a model server's own list for an agent that uses one, else the CLI's. */
 export function modelCatalog(kind: AdapterKind, server?: string, profile = ''): ModelCatalog | undefined {
   if (server) return serverCatalog(server);
+  if (kind === 'opencode') return opencode();
   const live = kind === 'codex' ? codex() : kind === 'grok' ? grok() : kind === 'hermes' ? hermes(profile) : undefined;
   return live ?? builtIn(kind);
 }
