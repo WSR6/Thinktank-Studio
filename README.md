@@ -101,7 +101,6 @@ Known problems and limits, so they don't surprise you:
 - **Usage adds up.** Several agents plus reviews use your plans' limits much faster than one agent does, on a single provider.
 - **Local models can be slow and less reliable.** A step can take minutes. Small models may not use their tools at all, and some claim work they didn't do (the app checks git and keeps such a task open). The server must offer the Responses API, and the model needs a context window of at least 32k.
 - **Codex on Windows:** if your Codex uses its "elevated" Windows sandbox, it asks for administrator rights once to set itself up. Git may print a harmless `packed-refs.lock` warning after a sandboxed commit.
-- **Hermes Agent:** Stop disconnects from the turn, but Hermes finishes it in the background.
 - **Grok** doesn't report its plan's usage limits, so its panel shows tokens only.
 - **Attachments** are images and plain-text files only: no PDF or Word documents yet.
 - **The generic adapter** sends recent chat with every turn instead of resuming a session, and shows no live tool activity.
